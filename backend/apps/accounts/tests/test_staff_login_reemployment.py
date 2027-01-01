@@ -268,6 +268,62 @@ class StaffLoginAndReemploymentTests(AuthAPITestCase):
         self.assertEqual(res_email.status_code, 401)
         self.assertEqual(res_email.data.get('code'), 'EMAIL_NOT_VERIFIED')
 
+    def test_phone_login_rejects_unverified_owner_and_blocks_staff_creation(self):
+        signup_res = self.client.post(
+            reverse('auth-signup'),
+            {
+                'business_name': 'Pentest PG',
+                'first_name': 'Pentest',
+                'last_name': 'PH',
+                'email': 'pentest_ph@example.com',
+                'phone': '9000000001',
+                'password': 'OwnerPassword-123!',
+            },
+        )
+        self.assertEqual(signup_res.status_code, 201)
+
+        # Unverified owner cannot bypass email verification via phone login
+        res_phone = self.client.post(
+            reverse('auth-login-phone'),
+            {'phone': '9000000001', 'password': 'OwnerPassword-123!'},
+        )
+        self.assertEqual(res_phone.status_code, 401)
+        self.assertEqual(res_phone.data.get('code'), 'EMAIL_NOT_VERIFIED')
+
+        # Even a pre-existing token/refresh for an unverified owner is rejected
+        unverified_owner = User.objects.get(email='pentest_ph@example.com')
+        refresh = LoginSerializer.get_token(unverified_owner)
+        res_refresh = self.client.post(
+            reverse('auth-token-refresh'),
+            {'refresh': str(refresh)},
+        )
+        self.assertEqual(res_refresh.status_code, 401)
+        self.assertEqual(res_refresh.data.get('code'), 'EMAIL_NOT_VERIFIED')
+
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {refresh.access_token}')
+        res_staff = self.client.post(
+            reverse('staff-list'),
+            {
+                'first_name': 'pentest_staff',
+                'phone': '9000000003',
+                'role': Role.MANAGER,
+                'password': 'StaffPassword-123!',
+            },
+        )
+        self.assertEqual(res_staff.status_code, 401)
+        self.assertEqual(res_staff.data.get('code'), 'EMAIL_NOT_VERIFIED')
+
+        # Once verified, phone login works
+        self.client.credentials()
+        unverified_owner.email_verified = True
+        unverified_owner.save(update_fields=['email_verified'])
+        res_ok = self.client.post(
+            reverse('auth-login-phone'),
+            {'phone': '9000000001', 'password': 'OwnerPassword-123!'},
+        )
+        self.assertEqual(res_ok.status_code, 200)
+        self.assertIn('access', res_ok.data)
+
     # 5. Staff creation tests
     def test_staff_created_with_password_only_logs_in_immediately_no_invite(self):
         self.authenticate(self.owner)

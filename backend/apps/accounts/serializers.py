@@ -222,14 +222,9 @@ class RefreshSerializer(TokenRefreshSerializer):
             raise AuthenticationFailed(
                 _('No active account found.'), code='no_active_account'
             )
-        if (
-            user.tenant_id is not None
-            and user.tenant.status in BLOCKED_TENANT_STATUSES
-            and active_deletion_for(user) is None
-        ):
-            raise AuthenticationFailed(
-                _('This account is suspended.'), code='subscription_suspended'
-            )
+        _check_user_can_authenticate(
+            user, require_verified_email=user.role not in STAFF_ROLES
+        )
         if token.get('auth_version') != user.auth_version:
             raise AuthenticationFailed(
                 _('Password has been changed. Please log in again.'), code='password_changed'
@@ -278,7 +273,9 @@ class OtpVerifySerializer(serializers.Serializer):
             raise AuthenticationFailed(
                 _('The code is incorrect or has expired.'), code='invalid_otp'
             )
-        _check_user_can_authenticate(user, require_verified_email=False)
+        _check_user_can_authenticate(
+            user, require_verified_email=user.role not in STAFF_ROLES
+        )
         refresh = LoginSerializer.get_token(user)
         return {'refresh': str(refresh), 'access': str(refresh.access_token)}
 
@@ -372,7 +369,12 @@ class PhoneLoginSerializer(serializers.Serializer):
                 code='invalid_credentials',
             )
 
-        _check_user_can_authenticate(user, require_verified_email=False)
+        # Phone+password is email-optional only for Manager/Receptionist (STAFF_ROLES).
+        # Owners and Super Admins require a verified email and cannot bypass that
+        # gate by logging in with their phone.
+        _check_user_can_authenticate(
+            user, require_verified_email=user.role not in STAFF_ROLES
+        )
         refresh = LoginSerializer.get_token(user)
         return {'refresh': str(refresh), 'access': str(refresh.access_token)}
 

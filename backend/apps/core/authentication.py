@@ -75,6 +75,11 @@ class TenantJWTAuthentication(JWTAuthentication):
                 _('Password has been changed. Please log in again.'), code='password_changed'
             )
 
+        if user.role in (Role.OWNER, Role.SUPER_ADMIN) and user.email and not user.email_verified:
+            raise AuthenticationFailed(
+                _('Verify your email address to log in.'), code='email_not_verified'
+            )
+
         # A resident-pool account has no tenant: it carries only its own identity (app.user_id),
         # which admits the rows that are about this person (their links, requests and inquiries).
         # A tenant is entered later, per request, from a validated X-Residency-Id link

@@ -220,8 +220,8 @@ to the role defaults are stored as NULL. Changing a staff member's role clears t
 - Same email or phone across tenants → superseded by `[DECISION 2026-10-10]`: unique only among active accounts; deactivation frees the identifier for re-employment under a new tenant.
 - Suspension between token issuance and use → caught at authentication.
 - Password change between token issuance and use → `auth_version` mismatch triggers immediate rejection with `PASSWORD_CHANGED`.
-- OTP for unverified email → phone possession proven; does not gate on unverified email.
-- Phone login for staff with unverified/absent email → succeeds without requiring email verification.
+- OTP for unverified email (staff roles) → phone possession proven; does not gate on unverified email. Owners and Super Admins still require a verified email.
+- Phone login for staff (`Manager` / `Receptionist`) with unverified/absent email → succeeds without requiring email verification. Owners and Super Admins still require a verified email.
 - Email code for an unverified email → succeeds and marks the email verified (inbox possession proven).
 - Email code issued to an account that is then deactivated, and the address reused by a new account →
   the old code cannot authenticate the new account (verify resolves the active user, who has no code).
@@ -440,9 +440,11 @@ to the role defaults are stored as NULL. Changing a staff member's role clears t
 - [DECISION 2026-10-10] **DB constraint `user_staff_requires_phone`**: In addition to serializer
   checks, a DB CheckConstraint enforces that Manager and Receptionist roles must have a non-null
   phone number.
-- [DECISION 2026-10-10] **Login verification gate separation**: The email-verification gate is
-  confined to the email+password login path (`POST /auth/login/`). Phone+password login and
-  mobile OTP verify do not gate on unverified email.
+- [DECISION 2026-10-10] **Login verification gate separation**: The email-verification exemption
+  on phone+password login (`POST /auth/login-phone/`) and mobile OTP verify (`POST /auth/otp/verify/`)
+  applies only to `STAFF_ROLES` (`Manager` / `Receptionist`, for whom email is optional and accounts
+  are created by an Owner). `Owner` and `Super Admin` accounts require a verified email across all
+  login, refresh, and JWT authentication paths (updated 2026-12-28).
 - [DECISION 2026-10-10] **Narrow save on password reset**: Password changes via
   `StaffViewSet.set_password` use `instance.save(update_fields=['password', 'updated_at'])` to
   prevent concurrent deactivations or profile modifications from being overwritten by stale model

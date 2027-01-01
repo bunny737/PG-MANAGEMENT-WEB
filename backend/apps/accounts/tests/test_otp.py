@@ -85,3 +85,15 @@ class OtpLoginTests(AuthAPITestCase):
         response = self.verify(code, phone='+919000000000')
         self.assertEqual(response.status_code, 200)
         self.assertIn('access', response.data)
+
+    def test_otp_login_rejects_unverified_owner(self):
+        self.create_owner(
+            self.create_tenant('Unverified PG'),
+            email='unverified-owner@example.com',
+            phone='+919000000099',
+            email_verified=False,
+        )
+        _, code = self.request_code(phone='+919000000099')
+        response = self.verify(code, phone='+919000000099')
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.data.get('code'), 'EMAIL_NOT_VERIFIED')
